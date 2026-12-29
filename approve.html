@@ -12,6 +12,7 @@
     <p id="info">Loading…</p>
     <p>Pehle UPI/Bank app mein payment check karein.</p>
     <button class="btn btn-gold" id="go" hidden></button>
+    <p><button class="btn btn-danger" id="no" hidden>Payment Not Received: REJECT</button></p>
     <p id="msg"></p>
     <p><a class="btn btn-primary" id="wa" target="_blank" rel="noopener" hidden>Open WhatsApp</a></p>
     <p><a class="btn btn-outline" id="png" hidden>Download Ticket PNG</a></p>
@@ -34,9 +35,23 @@
         if (booking.bookingStatus === 'rejected') return ($('msg').textContent = 'Ye booking reject ho chuki hai.');
         $('go').textContent = booking.bookingStatus === 'approved' ? 'Send Ticket Again' : 'Payment Received: APPROVE';
         $('go').hidden = false;
+        $('no').hidden = booking.bookingStatus !== 'pending';
       } catch (e) { $('info').textContent = e.message; }
     })();
+    $('no').onclick = async () => {
+      if (!confirm('Is booking ko reject karein?')) return;
+      try {
+        await api(`/bookings/${booking._id}/reject`, {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: 'Payment not received' }),
+        });
+        $('go').hidden = $('no').hidden = true;
+        $('msg').textContent = 'Booking reject ho gayi.';
+      } catch (e) { $('msg').textContent = e.message; }
+    };
     $('go').onclick = async () => {
+      $('no').hidden = true;
       $('go').disabled = true;
       // Copy and open the tab during the tap, otherwise the browser blocks them
       const copied = navigator.clipboard.writeText(booking.whatsappNumber).then(() => true, () => false);
