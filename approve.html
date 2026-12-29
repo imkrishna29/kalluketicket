@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Approve Booking</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="verify-result">
+    <h2>Approve Booking</h2>
+    <p id="info">Loading…</p>
+    <p>Pehle UPI/Bank app mein payment check karein.</p>
+    <button class="btn btn-gold" id="go" hidden></button>
+    <p id="msg"></p>
+    <p><a class="btn btn-primary" id="wa" target="_blank" rel="noopener" hidden>Open WhatsApp</a></p>
+    <p><a class="btn btn-outline" id="png" hidden>Download Ticket PNG</a></p>
+    <p><a href="/admin">Dashboard (reject / details)</a></p>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let booking, csrf;
+    async function api(path, options) {
+      const res = await fetch('/api/admin' + path, options);
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error);
+      return out;
+    }
+    (async () => {
+      try {
+        csrf = (await api('/me')).csrfToken;
+        booking = await api('/review/' + location.pathname.split('/').pop());
+        $('info').textContent = `${booking.customerName} | ${booking.whatsappNumber} | ${booking.passLabel} × ${booking.quantity} | ₹${booking.totalAmount} | ${booking.bookingReference}`;
+        if (booking.bookingStatus === 'rejected') return ($('msg').textContent = 'Ye booking reject ho chuki hai.');
+        $('go').textContent = booking.bookingStatus === 'approved' ? 'Send Ticket Again' : 'Payment Received: APPROVE';
+        $('go').hidden = false;
+      } catch (e) { $('info').textContent = e.message; }
+    })();
+    $('go').onclick = async () => {
+      $('go').disabled = true;
+      // Copy and open the tab during the tap, otherwise the browser blocks them
+      const copied = navigator.clipboard.writeText(booking.whatsappNumber).then(() => true, () => false);
+      const tab = window.open('', '_blank');
+      try {
+        if (booking.bookingStatus === 'pending') {
+          await api(`/bookings/${booking._id}/approve`, { method: 'POST', headers: { 'X-CSRF-Token': csrf } });
+          booking.bookingStatus = 'approved';
+        }
+        const w = await api(`/bookings/${booking._id}/whatsapp`);
+        $('png').href = w.ticketImagePath;
+        $('png').download = w.ticketImagePath.split('/').pop();
+        $('png').click();
+        $('wa').href = w.whatsappUrl;
+        $('png').hidden = $('wa').hidden = false;
+        if (tab) tab.location = w.whatsappUrl;
+        $('msg').textContent = ((await copied) ? 'Number copy ho gaya. ' : '') + 'WhatsApp mein PNG attach karke Send karein.';
+      } catch (e) {
+        if (tab) tab.close();
+        $('msg').textContent = e.message;
+        $('go').disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Booking Submitted — Night Affairs</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="verify-result">
+    <h2>Booking Status</h2>
+    <p><input id="ref" placeholder="BK-XXXXXX-XXXX" style="width:100%;padding:12px" /></p>
+    <button class="btn btn-primary" id="go">Check</button>
+    <p id="out"></p>
+    <a class="btn btn-outline" id="ticket" hidden>View Ticket</a>
+    <p><a href="/">Home</a></p>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $('go').onclick = async () => {
+      const ref = $('ref').value.trim().toUpperCase();
+      $('ticket').hidden = true;
+      const res = await fetch('/api/bookings/' + encodeURIComponent(ref));
+      const d = await res.json();
+      if (!res.ok) return ($('out').textContent = d.error);
+      const text = { pending: 'Pending Verification', approved: 'Approved', rejected: 'Rejected' };
+      $('out').textContent = `${text[d.bookingStatus]}: ${d.passLabel} × ${d.quantity}, ₹${d.totalAmount}`;
+      if (d.bookingStatus === 'approved') {
+        $('ticket').href = '/ticket/view/' + d.bookingReference;
+        $('ticket').hidden = false;
+      }
+    };
+  </script>
+</body>
+</html>
