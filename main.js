@@ -111,6 +111,21 @@
     set('#sum-unit', pass ? formatINR(unit) : '—');
     set('#sum-qty', pass ? String(qty) : '—');
     set('#sum-total', formatINR(total));
+
+    // UPI deep link: opens the UPI app on the phone with payee and amount filled
+    const pay = $('#btn-upi-pay');
+    if (pay && settings.upiId && total > 0) {
+      const q = [
+        ['pa', settings.upiId],
+        ['pn', settings.upiPayeeName || settings.eventName],
+        ['am', total.toFixed(2)],
+        ['cu', 'INR'],
+        ['tn', settings.eventName + ' pass'],
+      ].map(([k, v]) => k + '=' + encodeURIComponent(v).replace(/%40/g, '@')).join('&');
+      pay.href = 'upi://pay?' + q;
+      pay.textContent = 'Pay ' + formatINR(total) + ' with UPI App';
+      pay.classList.toggle('hidden', !/Android|iPhone|iPad/i.test(navigator.userAgent));
+    }
   }
 
   function validateForm() {
@@ -154,19 +169,14 @@
     });
   }
 
-  async function submitBooking() {
-    if (!validateForm()) return;
+  // Saves the booking once; both buttons share the same request
+  let saving = null;
+  function saveBooking() {
     if (!idempotencyKey) idempotencyKey = uuid();
-
-    const btn = $('#btn-submit-booking');
-    const alertBox = $('#booking-alert');
-    btn.disabled = true;
-    btn.textContent = 'Submitting…';
-    alertBox.innerHTML = '';
-
-    try {
-      const res = await fetch('/api/bookings', {
+    if (!saving) {
+      saving = fetch('/api/bookings', {
         method: 'POST',
+        keepalive: true, // keeps sending while the UPI app opens
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerName: $('#customerName').value.trim(),
@@ -175,9 +185,38 @@
           quantity: Number($('#quantity').value),
           idempotencyKey,
         }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      }).then(async (res) => ({ ok: res.ok, data: await res.json() }));
+      saving.then((r) => { if (!r.ok) saving = null; }, () => { saving = null; });
+    }
+    return saving;
+  }
+
+  function payWithUpi(e) {
+    if (!validateForm()) return e.preventDefault();
+    const alertBox = $('#booking-alert');
+    saveBooking().then(
+      ({ ok, data }) => {
+        alertBox.innerHTML = ok
+          ? '<div class="alert alert-success">Details saved. Payment ke baad niche wala button dabayein.</div>'
+          : `<div class="alert alert-error">${data.error || 'Submission failed'}</div>`;
+      },
+      () => {
+        alertBox.innerHTML = '<div class="alert alert-error">Details save nahi hui. Payment ke baad niche wala button dabayein.</div>';
+      }
+    );
+  }
+
+  async function submitBooking() {
+    if (!validateForm()) return;
+    const btn = $('#btn-submit-booking');
+    const alertBox = $('#booking-alert');
+    btn.disabled = true;
+    btn.textContent = 'Submitting…';
+    alertBox.innerHTML = '';
+
+    try {
+      const { ok, data } = await saveBooking();
+      if (!ok) {
         alertBox.innerHTML = `<div class="alert alert-error">${data.error || 'Submission failed'}</div>`;
         btn.disabled = false;
         btn.textContent = 'I HAVE PAID — SUBMIT BOOKING';
@@ -221,6 +260,11 @@
     });
 
     $('#btn-submit-booking')?.addEventListener('click', submitBooking);
+    $('#btn-upi-pay')?.addEventListener('click', payWithUpi);
+    // Changed details mean a new booking
+    ['#customerName', '#whatsappNumber', '#passType', '#quantity'].forEach((id) => {
+      $(id)?.addEventListener('change', () => { saving = null; idempotencyKey = null; });
+    });
 
     // FAQ
     $$('.faq-item button').forEach((btn) => {
