@@ -124,7 +124,21 @@
       ].map(([k, v]) => k + '=' + encodeURIComponent(v).replace(/%40/g, '@')).join('&');
       pay.href = 'upi://pay?' + q;
       pay.textContent = 'Pay ' + formatINR(total) + ' with UPI App';
-      pay.classList.toggle('hidden', !/Android|iPhone|iPad/i.test(navigator.userAgent));
+      const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+      pay.classList.toggle('hidden', !mobile);
+      // Phone: the pay button alone saves the booking; the old button is only a small fallback for QR payers
+      const done = $('#btn-submit-booking');
+      if (mobile && done) {
+        done.className = '';
+        done.style.cssText = 'display:block;margin:0 auto;background:none;border:0;color:var(--text-muted);text-decoration:underline;font-size:13px;cursor:pointer';
+        done.textContent = 'UPI button nahi chala? QR se pay karke yahan dabayein';
+        const steps = document.querySelectorAll('.payment-panel .steps li');
+        if (steps.length === 3) {
+          steps[0].textContent = 'Upar wala Pay button dabayein';
+          steps[1].textContent = 'Apne UPI app mein payment poora karein';
+          steps[2].textContent = 'Bas. Ticket verification ke baad WhatsApp par aayega';
+        }
+      }
     }
   }
 
@@ -197,11 +211,12 @@
     saveBooking().then(
       ({ ok, data }) => {
         alertBox.innerHTML = ok
-          ? '<div class="alert alert-success">Details saved. Payment ke baad niche wala button dabayein.</div>'
+          ? `<div class="alert alert-success">Booking ${data.bookingReference} save ho gayi. Payment poora karein. Verify hone par ticket WhatsApp par aayega.</div>`
           : `<div class="alert alert-error">${data.error || 'Submission failed'}</div>`;
+        if (ok) $('#btn-submit-booking').style.display = 'none';
       },
       () => {
-        alertBox.innerHTML = '<div class="alert alert-error">Details save nahi hui. Payment ke baad niche wala button dabayein.</div>';
+        alertBox.innerHTML = '<div class="alert alert-error">Details save nahi hui. Payment ke baad niche wale link par dabayein.</div>';
       }
     );
   }
@@ -263,7 +278,13 @@
     $('#btn-upi-pay')?.addEventListener('click', payWithUpi);
     // Changed details mean a new booking
     ['#customerName', '#whatsappNumber', '#passType', '#quantity'].forEach((id) => {
-      $(id)?.addEventListener('change', () => { saving = null; idempotencyKey = null; });
+      $(id)?.addEventListener('change', () => {
+        saving = null;
+        idempotencyKey = null;
+        $('#booking-alert').innerHTML = '';
+        $('#btn-submit-booking').style.display = 'block';
+        updateSummary();
+      });
     });
 
     // FAQ
